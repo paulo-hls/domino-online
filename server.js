@@ -11,6 +11,7 @@ const PORT = process.env.PORT || 3000;
 const RAPIDO = Number(process.env.RITMO || 1);      // só para testes: 0.01 acelera os robôs
 const ROBOS = ['Zé Robô', 'Maria Robô', 'Chico Robô', 'Tonha Robô'];
 const FALAS = 8;                                    // quantidade de frases prontas na página
+const CORES = ['verde', 'azul', 'vinho', 'roxo', 'grafite'];   // as cores em si ficam na página
 const salas = new Map();
 
 const pagina = path.join(__dirname, 'index.html');
@@ -43,13 +44,14 @@ function enviar(ws, dados) {
 function visao(s, eu) {
   const j = s.jogo;
   return {
-    t: 'estado', sala: s.codigo, eu, dono: dono(s), tamanho: s.tamanho, alvo: s.alvo, evento: s.evento,
+    t: 'estado', sala: s.codigo, eu, dono: dono(s), tamanho: s.tamanho, cor: s.cor, evento: s.evento,
     lugares: s.lugares.map(p => p && { nome: p.nome, robo: !!p.robo, online: p.robo || online(p) }),
     jogo: j && {
-      mesa: j.mesa, centro: j.centro, vez: j.vez, mao: j.mao, placar: j.placar, monte: j.monte.length,
+      mesa: j.mesa, centro: j.centro, vez: j.vez, vezes: j.vezes, mao: j.mao, placar: j.placar,
+      paradas: j.paradas, alvo: j.alvo, reembaralhou: j.reembaralhou, monte: j.monte.length,
       fim: j.fim, vencedor: j.vencedor, obrigatoria: j.vez === eu ? j.obrigatoria : null,
       minhas: j.maos[eu],
-      cabem: j.maos[eu].map(p => (!j.fim && j.vez === eu ? j.cabe(p) : [])),
+      cabem: j.maos[eu].map(p => (!j.fim && j.vezes.includes(eu) ? j.cabe(p) : [])),
       comprar: j.podeComprar(eu),
       quantas: j.maos.map(m => m.length),
       abertas: j.fim ? j.maos : null,
@@ -69,7 +71,12 @@ function agendar(s) {
   clearTimeout(s.relogio);
   const j = s.jogo;
   if (!j || j.fim || dono(s) < 0) return;
-  const lugar = j.vez, p = s.lugares[lugar];
+  let lugar = j.vez;
+  if (j.saida) {                                    // saída da dupla: o robô deixa a pessoa escolher
+    if (j.saida.some(l => online(s.lugares[l]))) return;
+    lugar = j.saida.find(l => s.lugares[l].robo) ?? lugar;
+  }
+  const p = s.lugares[lugar];
   const travado = !j.jogadas(lugar).length && !j.monte.length;
   if (!travado && online(p)) return;
   const espera = travado ? 1300 : p.robo ? 1100 : 12000;
@@ -107,7 +114,7 @@ const acoes = {
   criar(ws, m) {
     if (salas.size >= 500) return enviar(ws, { t: 'erro', msg: 'O servidor está cheio. Tente mais tarde.' });
     sair(ws);
-    const s = { codigo: novoCodigo(), lugares: [null, null, null, null], tamanho: 4, alvo: 6, jogo: null,
+    const s = { codigo: novoCodigo(), lugares: [null, null, null, null], tamanho: 4, cor: CORES[0], paradas: [], jogo: null,
       evento: null, contador: 0, vazia: 0 };
     salas.set(s.codigo, s);
     sentar(ws, s, 0, m.nome);
@@ -138,14 +145,16 @@ const naSala = {
   tamanho(s, eu, m) {
     const gente = humanos(s);
     if (s.jogo || eu !== dono(s) || ![2, 3, 4].includes(m.n) || m.n < gente.length) return;
+    if (s.tamanho !== m.n) s.paradas = [];
     s.tamanho = m.n;
     if (s.lugares.some((p, i) => p && i >= m.n)) s.lugares = [...gente, null, null, null, null].slice(0, 4);
   },
-  alvo(s, eu, m) { if (!s.jogo && eu === dono(s) && [3, 6, 10].includes(m.n)) s.alvo = m.n; },
+  cor(s, eu, m) { if (eu === dono(s) && CORES.includes(m.n)) s.cor = m.n; },
   duplas(s, eu) {                                   // gira os três outros lugares: passa por todas as duplas
     if (s.jogo || eu !== dono(s) || s.tamanho !== 4) return;
     const [a, b, c, d] = s.lugares;
     s.lugares = [a, d, b, c];
+    s.paradas = [];
   },
   comecar(s, eu) {
     if (s.jogo || eu !== dono(s)) return;
@@ -153,13 +162,13 @@ const naSala = {
       if (i >= s.tamanho) s.lugares[i] = null;
       else if (!s.lugares[i]) s.lugares[i] = { nome: ROBOS[i], robo: true };
     }
-    s.jogo = new Jogo(s.tamanho, s.alvo);
+    s.jogo = new Jogo(s.tamanho, s.paradas);
     s.evento = null;
   },
   jogar(s, eu, m) { if (s.jogo && s.jogo.jogar(eu, m.i, m.ponta)) evento(s, eu, 'jogou'); },
   comprar(s, eu) { if (s.jogo && s.jogo.comprar(eu)) evento(s, eu, 'comprou'); },
   proxima(s) { if (s.jogo) s.jogo.proximaMao(); },
-  revanche(s) { if (s.jogo && s.jogo.vencedor !== null) s.jogo = new Jogo(s.tamanho, s.alvo); },
+  revanche(s) { if (s.jogo && s.jogo.vencedor !== null) s.jogo = new Jogo(s.tamanho, s.paradas); },
   mesa(s) {                                         // volta para a sala de espera
     if (!s.jogo || s.jogo.vencedor === null) return;
     s.jogo = null;

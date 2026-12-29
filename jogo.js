@@ -1,6 +1,7 @@
 // Regras do dominó. Não sabe nada de rede: só recebe jogadas e atualiza o estado.
 const crypto = require('crypto');
 
+const ALVO = 5;                     // pontos para ganhar uma parada
 const PONTOS = { simples: 1, carroca: 2, laelo: 3, cruzada: 4, fechado: 1 };
 const soma = mao => mao.reduce((s, [a, b]) => s + a + b, 0);
 
@@ -13,30 +14,45 @@ function embaralhar(v) {
 }
 
 class Jogo {
-  constructor(n, alvo = 6) {
+  // `paradas` é a contagem de partidas ganhas por lado; a sala passa a mesma lista na revanche.
+  constructor(n, paradas = []) {
     this.n = n;                     // 2, 3 ou 4 lugares
-    this.alvo = alvo;               // pontos para ganhar a partida
+    this.alvo = ALVO;
     this.placar = Array(n === 4 ? 2 : n).fill(0);
+    this.paradas = paradas;
+    this.placar.forEach((_, l) => { paradas[l] = paradas[l] || 0; });
     this.mao = 0;
-    this.vencedor = null;           // lado que ganhou a partida
+    this.vencedor = null;           // lado que ganhou a parada
     this.novaMao(null);
   }
 
   // Com 4 jogadores são duplas (0 e 2 contra 1 e 3); senão, cada um por si.
   lado(lugar) { return this.n === 4 ? lugar % 2 : lugar; }
 
-  novaMao(quemSai) {
+  distribuir() {
     const pedras = [];
     for (let a = 0; a <= 6; a++) for (let b = a; b <= 6; b++) pedras.push([a, b]);
     embaralhar(pedras);
     this.maos = Array.from({ length: this.n }, () => pedras.splice(0, 7));
     this.monte = pedras;
+  }
+
+  novaMao(quemSai, duplaSai = false) {
+    this.distribuir();
+    // Alguém com 5 bombas ou mais: embaralha de novo e quem sai é a bomba de 6.
+    this.reembaralhou = null;
+    for (let l; (l = this.maos.findIndex(m => m.filter(([a, b]) => a === b).length >= 5)) >= 0;) {
+      this.reembaralhou = l;
+      quemSai = null;
+      this.distribuir();
+    }
     this.mesa = [];                 // pedras já viradas: [ponta esquerda, ponta direita]
     this.centro = 0;                // índice da primeira pedra jogada
     this.fim = null;
     this.passes = 0;
     this.mao++;
     this.obrigatoria = null;
+    this.saida = null;              // dupla que pode sair: quem jogar primeiro começa
     if (quemSai === null) {
       // Primeira mão: sai a maior carroça (ou, sem carroça na mesa, a maior pedra).
       const peso = ([a, b]) => (a === b ? 1000 : 0) + (a + b) * 10 + b;
@@ -45,8 +61,12 @@ class Jogo {
         if (peso(p) > melhor) { melhor = peso(p); this.vez = lugar; this.obrigatoria = p; }
       }));
     } else this.vez = quemSai;
+    if (quemSai !== null && duplaSai && this.n === 4) this.saida = [quemSai, (quemSai + 2) % 4];
     this.saiu = this.vez;
   }
+
+  // Lugares que podem agir agora: um só, ou os dois da dupla na saída.
+  get vezes() { return this.saida || [this.vez]; }
 
   get pontas() {
     return this.mesa.length ? [this.mesa[0][0], this.mesa[this.mesa.length - 1][1]] : null;
@@ -73,11 +93,12 @@ class Jogo {
   }
 
   jogar(lugar, i, ponta) {
-    if (this.fim || lugar !== this.vez) return false;
+    if (this.fim || !this.vezes.includes(lugar)) return false;
     const mao = this.maos[lugar];
     if (!Number.isInteger(i) || !mao[i] || !this.cabe(mao[i]).includes(ponta)) return false;
     const [a, b] = mao[i], pontas = this.pontas;
     mao.splice(i, 1);
+    if (this.saida) { this.vez = this.saiu = lugar; this.saida = null; }
     if (!pontas) this.mesa.push([a, b]);
     else if (ponta === 'd') this.mesa.push(a === pontas[1] ? [a, b] : [b, a]);
     else { this.mesa.unshift(b === pontas[0] ? [a, b] : [b, a]); this.centro++; }
@@ -89,7 +110,7 @@ class Jogo {
       let tipo = 'simples';
       if (a === b) tipo = e === d ? 'cruzada' : 'carroca';
       else if (e !== d && (a === e || a === d) && (b === e || b === d)) tipo = 'laelo';
-      this.encerrar(tipo, lugar);
+      this.encerrar(tipo, lugar, [a, b]);
     } else this.vez = (this.vez + 1) % this.n;
     return true;
   }
@@ -107,31 +128,27 @@ class Jogo {
     return true;
   }
 
-  // Jogo fechado: ganha o lado com menos pontos na mão. Empate não vale nada.
+  // Jogo fechado: a contagem é individual. Ganha o lado de quem tem menos pontos na mão.
+  // Se o menor valor se repete em lados diferentes, ninguém pontua.
   fechar() {
-    const total = this.placar.map(() => 0);
-    this.maos.forEach((m, l) => { total[this.lado(l)] += soma(m); });
-    const menor = Math.min(...total);
-    const lados = total.filter(t => t === menor);
-    if (lados.length > 1) { this.fim = { tipo: 'empate', lugar: null, lado: null, pontos: 0, total }; return; }
-    const lado = total.indexOf(menor);
-    let lugar = null;
-    this.maos.forEach((m, l) => {
-      if (this.lado(l) === lado && (lugar === null || soma(m) < soma(this.maos[lugar]))) lugar = l;
-    });
-    this.encerrar('fechado', lugar, total);
+    const total = this.maos.map(soma), menor = Math.min(...total);
+    const lugares = total.flatMap((t, l) => (t === menor ? [l] : []));
+    if (new Set(lugares.map(l => this.lado(l))).size > 1) {
+      this.fim = { tipo: 'empate', lugar: null, lado: null, pontos: 0, pedra: null };
+    } else this.encerrar('fechado', lugares[0]);
   }
 
-  encerrar(tipo, lugar, total = null) {
+  encerrar(tipo, lugar, pedra = null) {
     const lado = this.lado(lugar), pontos = PONTOS[tipo];
     this.placar[lado] += pontos;
-    this.fim = { tipo, lugar, lado, pontos, total };
-    if (this.placar[lado] >= this.alvo) this.vencedor = lado;
+    this.fim = { tipo, lugar, lado, pontos, pedra };
+    if (this.placar[lado] >= this.alvo) { this.vencedor = lado; this.paradas[lado]++; }
   }
 
   proximaMao() {
     if (!this.fim || this.vencedor !== null) return false;
-    this.novaMao(this.fim.lugar === null ? this.saiu : this.fim.lugar);
+    if (this.fim.lugar === null) this.novaMao(this.saiu);
+    else this.novaMao(this.fim.lugar, true);
     return true;
   }
 
