@@ -48,7 +48,7 @@ function visao(s, eu) {
     lugares: s.lugares.map(p => p && { nome: p.nome, robo: !!p.robo, online: p.robo || online(p) }),
     jogo: j && {
       mesa: j.mesa, centro: j.centro, vez: j.vez, vezes: j.vezes, mao: j.mao, placar: j.placar,
-      paradas: j.paradas, alvo: j.alvo, reembaralhou: j.reembaralhou, monte: j.monte.length,
+      paradas: j.paradas, buchudas: j.buchudas, alvo: j.alvo, reembaralhou: j.reembaralhou, monte: j.monte.length,
       fim: j.fim, vencedor: j.vencedor, obrigatoria: j.vez === eu ? j.obrigatoria : null,
       minhas: j.maos[eu],
       cabem: j.maos[eu].map(p => (!j.fim && j.vezes.includes(eu) ? j.cabe(p) : [])),
@@ -114,7 +114,7 @@ const acoes = {
   criar(ws, m) {
     if (salas.size >= 500) return enviar(ws, { t: 'erro', msg: 'O servidor está cheio. Tente mais tarde.' });
     sair(ws);
-    const s = { codigo: novoCodigo(), lugares: [null, null, null, null], tamanho: 4, cor: CORES[0], paradas: [], jogo: null,
+    const s = { codigo: novoCodigo(), lugares: [null, null, null, null], tamanho: 4, cor: CORES[0], paradas: [], buchudas: [], jogo: null,
       evento: null, contador: 0, vazia: 0 };
     salas.set(s.codigo, s);
     sentar(ws, s, 0, m.nome);
@@ -145,7 +145,7 @@ const naSala = {
   tamanho(s, eu, m) {
     const gente = humanos(s);
     if (s.jogo || eu !== dono(s) || ![2, 3, 4].includes(m.n) || m.n < gente.length) return;
-    if (s.tamanho !== m.n) s.paradas = [];
+    if (s.tamanho !== m.n) { s.paradas = []; s.buchudas = []; }
     s.tamanho = m.n;
     if (s.lugares.some((p, i) => p && i >= m.n)) s.lugares = [...gente, null, null, null, null].slice(0, 4);
   },
@@ -154,7 +154,7 @@ const naSala = {
     if (s.jogo || eu !== dono(s) || s.tamanho !== 4) return;
     const [a, b, c, d] = s.lugares;
     s.lugares = [a, d, b, c];
-    s.paradas = [];
+    s.paradas = []; s.buchudas = [];
   },
   comecar(s, eu) {
     if (s.jogo || eu !== dono(s)) return;
@@ -162,13 +162,13 @@ const naSala = {
       if (i >= s.tamanho) s.lugares[i] = null;
       else if (!s.lugares[i]) s.lugares[i] = { nome: ROBOS[i], robo: true };
     }
-    s.jogo = new Jogo(s.tamanho, s.paradas);
+    s.jogo = new Jogo(s.tamanho, s.paradas, s.buchudas);
     s.evento = null;
   },
   jogar(s, eu, m) { if (s.jogo && s.jogo.jogar(eu, m.i, m.ponta)) evento(s, eu, 'jogou'); },
   comprar(s, eu) { if (s.jogo && s.jogo.comprar(eu)) evento(s, eu, 'comprou'); },
   proxima(s) { if (s.jogo) s.jogo.proximaMao(); },
-  revanche(s) { if (s.jogo && s.jogo.vencedor !== null) s.jogo = new Jogo(s.tamanho, s.paradas); },
+  revanche(s) { if (s.jogo && s.jogo.vencedor !== null) s.jogo = new Jogo(s.tamanho, s.paradas, s.buchudas); },
   mesa(s) {                                         // volta para a sala de espera
     if (!s.jogo || s.jogo.vencedor === null) return;
     s.jogo = null;

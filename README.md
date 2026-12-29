@@ -21,6 +21,7 @@ Com o Node 18 ou mais novo: `npm install`, `npm start` e abra http://localhost:3
 - Batida simples 1, bomba 2, lailô 3, rajada (bomba cruzada, nas duas pontas) 4.
 - Jogo fechado: ganha 1 ponto o lado da pessoa com menos pontos na mão. A contagem é individual. Empate entre lados diferentes não pontua.
 - A parada vai até 5 pontos. Quem ganha soma 1 no placar de paradas, que zera se mudarem as duplas ou o número de jogadores.
+- Buchuda: ganhar a parada sem o adversário fazer ponto (5x0) também soma 1 no contador de buchudas.
 
 Os valores ficam em `PONTOS` e `ALVO`, no começo de `jogo.js`.
 

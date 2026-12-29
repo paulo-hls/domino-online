@@ -14,13 +14,14 @@ function embaralhar(v) {
 }
 
 class Jogo {
-  // `paradas` é a contagem de partidas ganhas por lado; a sala passa a mesma lista na revanche.
-  constructor(n, paradas = []) {
+  // `paradas` e `buchudas` são contagens por lado; a sala passa as mesmas listas na revanche.
+  constructor(n, paradas = [], buchudas = []) {
     this.n = n;                     // 2, 3 ou 4 lugares
     this.alvo = ALVO;
     this.placar = Array(n === 4 ? 2 : n).fill(0);
     this.paradas = paradas;
-    this.placar.forEach((_, l) => { paradas[l] = paradas[l] || 0; });
+    this.buchudas = buchudas;       // paradas ganhas sem o adversário pontuar
+    this.placar.forEach((_, l) => { paradas[l] = paradas[l] || 0; buchudas[l] = buchudas[l] || 0; });
     this.mao = 0;
     this.vencedor = null;           // lado que ganhou a parada
     this.novaMao(null);
@@ -142,7 +143,11 @@ class Jogo {
     const lado = this.lado(lugar), pontos = PONTOS[tipo];
     this.placar[lado] += pontos;
     this.fim = { tipo, lugar, lado, pontos, pedra };
-    if (this.placar[lado] >= this.alvo) { this.vencedor = lado; this.paradas[lado]++; }
+    if (this.placar[lado] < this.alvo) return;
+    this.vencedor = lado;
+    this.paradas[lado]++;
+    this.fim.buchuda = this.placar.every((p, l) => l === lado || p === 0);
+    if (this.fim.buchuda) this.buchudas[lado]++;
   }
 
   proximaMao() {

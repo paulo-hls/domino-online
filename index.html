@@ -105,6 +105,18 @@ input{height:50px;border:3px solid var(--tinta);border-radius:10px;padding:0 14p
 #pano.alvo{outline:3px dashed #ffffff66;outline-offset:-3px;border-radius:12px}
 .vaga.perto{background:#ffc21aaa;border-style:solid}
 
+/* buchuda: a barriga cresce em cinco empurrões, um por ponto */
+.buchuda .moca{height:min(52dvh,430px);width:auto;overflow:visible;animation:carimbo .35s both}
+.buchuda .barriga{transform-origin:162px 238px;animation:cresce 2.5s .5s both}
+@keyframes cresce{0%{transform:scaleX(.12)}8%{transform:scaleX(.36)}12%,20%{transform:scaleX(.28)}28%{transform:scaleX(.54)}32%,40%{transform:scaleX(.46)}48%{transform:scaleX(.72)}52%,60%{transform:scaleX(.64)}68%{transform:scaleX(.9)}72%,82%{transform:scaleX(.82)}91%{transform:scaleX(1.14)}100%{transform:none}}
+.buchuda .corpo-moca{transform-origin:140px 400px;animation:pende 2.5s .5s both}
+@keyframes pende{0%{transform:rotate(3deg)}}
+.buchuda .susto{animation:surge .15s 2.6s both}
+.buchuda .calma{opacity:0;animation:some .15s 2.6s both}
+@keyframes some{from{opacity:1}}
+.buchuda .frase{animation:carimbo .45s 2.9s both}
+.buchuda .vale{animation:surge .3s 3.3s both}
+
 /* batidas especiais: o estado final é o padrão, então sem animação a frase aparece parada */
 #festa{position:fixed;inset:0;z-index:8;pointer-events:none;overflow:hidden;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;color:#fff;background:#000000cc;animation:surge .25s both}
 #festa .frase{font:400 clamp(38px,11vw,112px)/.95 "Bowlby One",Impact,sans-serif;color:var(--sol);text-shadow:0 5px 0 #16130f}
@@ -328,6 +340,7 @@ function pintarEspera() {
     : `Esperando ${E.lugares[E.dono]?.nome || 'alguém'} começar.`;
 }
 
+const buchudas = n => n + (n === 1 ? ' buchuda' : ' buchudas');
 const paradas = n => n + (n === 1 ? ' parada' : ' paradas');
 const quemSai = j => j.vezes.map(nome).sort((a, b) => (b === 'Você') - (a === 'Você')).join(' ou ');
 
@@ -339,7 +352,7 @@ function pintarMesa() {
   }
   if (!minhaVez || (sel !== null && !j.cabem[sel]?.length)) sel = null;
 
-  $('placar').replaceChildren(...j.placar.map((p, l) => el('div', {}, el('b', { textContent: p }), el('span', {}, nomeLado(l), el('small', { textContent: paradas(j.paradas[l]) })))), el('div', { textContent: `até ${j.alvo}`, style: 'opacity:.8' }));
+  $('placar').replaceChildren(...j.placar.map((p, l) => el('div', {}, el('b', { textContent: p }), el('span', {}, nomeLado(l), el('small', { textContent: paradas(j.paradas[l]) }), ...(j.buchudas[l] ? [el('small', { textContent: buchudas(j.buchudas[l]) })] : [])))), el('div', { textContent: `até ${j.alvo}`, style: 'opacity:.8' }));
   const ordem = Array.from({ length: E.tamanho - 1 }, (_, k) => (E.eu + 1 + k) % E.tamanho);
   $('rivais').replaceChildren(...ordem.map(i => {
     const p = E.lugares[i], parceiro = E.tamanho === 4 && lado(i) === lado(E.eu);
@@ -523,7 +536,7 @@ function pintarFim() {
   if (!f) { $('fim').hidden = true; fimDaMao = 'aberta'; pararFesta(); return; }
   const ganhei = f.lado === lado(E.eu), acabou = j.vencedor !== null;
   const quem = f.lugar === null ? '' : nome(f.lugar);
-  const titulo = acabou ? (ganhei ? 'Parada ganha!' : 'Perdemos a parada'.replace('Perdemos', E.tamanho === 4 ? 'Perdemos' : 'Você perdeu'))
+  const titulo = acabou ? (ganhei ? (f.buchuda ? 'Demos uma buchuda!'.replace('Demos', E.tamanho === 4 ? 'Demos' : 'Você deu') : 'Parada ganha!') : f.buchuda ? 'Levamos uma buchuda'.replace('Levamos', E.tamanho === 4 ? 'Levamos' : 'Você levou') : 'Perdemos a parada'.replace('Perdemos', E.tamanho === 4 ? 'Perdemos' : 'Você perdeu'))
     : f.tipo === 'empate' ? 'Fechou e empatou' : f.tipo === 'fechado' ? 'Jogo fechado' : `${quem} bateu!`;
   const como = { simples: 'Batida simples', carroca: 'Batida de bomba', laelo: 'Batida de lailô', cruzada: 'Rajada', fechado: `Menos pontos na mão (${quem})`, empate: 'Ninguém pontua' }[f.tipo];
   const valor = f.pontos ? `${como}: ${f.pontos} ${f.pontos === 1 ? 'ponto' : 'pontos'} para ${E.tamanho === 4 ? (ganhei ? 'nós' : 'eles') : quem === 'Você' ? 'você' : quem}.` : como + '.';
@@ -538,20 +551,47 @@ function pintarFim() {
     ? [el('button', { className: 'forte', textContent: 'Nova parada', onclick: () => mandar({ t: 'revanche' }) }), el('button', { textContent: 'Mudar a mesa', onclick: () => mandar({ t: 'mesa' }) })]
     : [el('button', { className: 'forte', textContent: 'Próxima mão', onclick: () => mandar({ t: 'proxima' }) })];
   $('fim').replaceChildren(el('div', {}, el('h2', { textContent: titulo }), el('p', { textContent: valor }), resto,
-    el('p', { style: 'font-weight:800', textContent: j.placar.map((p, l) => `${nomeLado(l)} ${p} (${paradas(j.paradas[l])})`).join('  ·  ') }), el('div', { className: 'linha' }, ...botoes)));
+    el('p', { style: 'font-weight:800', textContent: j.placar.map((p, l) => `${nomeLado(l)} ${p} (${paradas(j.paradas[l])}${j.buchudas[l] ? ', ' + buchudas(j.buchudas[l]) : ''})`).join('  ·  ') }), el('div', { className: 'linha' }, ...botoes)));
   if (fimDaMao === 'aberta') {                       // deixa ver a última pedra e a comemoração
-    fimDaMao = Date.now() + (FESTAS[f.tipo] ? 450 + FESTAS[f.tipo] : 1100);
+    let espera = FESTAS[f.tipo] ? 450 + FESTAS[f.tipo] : 1100;
+    if (f.buchuda) { tBuchuda = setTimeout(festejarBuchuda, espera, f, j.placar[f.lado]); espera += 5200; }
+    fimDaMao = Date.now() + espera;
     if (FESTAS[f.tipo]) tFesta = setTimeout(festejar, 450, f, quem);
   }
   if ($('fim').hidden) tFim = setTimeout(() => { pararFesta(); $('fim').hidden = false; }, Math.max(0, (fimDaMao || 0) - Date.now()));
 }
 
 /* ---------- comemoração das batidas especiais ---------- */
-let tFesta;
-function pararFesta() { clearTimeout(tFesta); $('festa')?.remove(); $('mesa').classList.remove('treme'); }
+let tFesta, tBuchuda;
+function limparFesta() { $('festa')?.remove(); $('mesa').classList.remove('treme'); }
+function pararFesta() { clearTimeout(tFesta); clearTimeout(tBuchuda); limparFesta(); }
+const MOCA = `<svg class="moca" viewBox="0 0 300 420" aria-hidden="true">
+<ellipse cx="150" cy="408" rx="92" ry="9" fill="#0006"/>
+<g class="corpo-moca" stroke="#16130f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<path d="M122 330v62M158 330v62" stroke="#16130f" stroke-width="26"/><path d="M122 330v62M158 330v62" stroke="#a8683f" stroke-width="18"/>
+<path d="M108 404q0-16 16-16h8q20 2 22 16zM144 404q0-16 16-16h8q20 2 22 16z" fill="#ffc21a"/>
+<path d="M104 160Q70 190 74 232l22 14" fill="none" stroke-width="28"/><path d="M104 160Q70 190 74 232l22 14" fill="none" stroke="#a8683f" stroke-width="20"/>
+<path d="M104 146q30-14 58 0 14 40 14 84l14 112q-52 18-104 0l12-112q-4-50 6-84z" fill="#e8341c"/>
+<path d="M122 142q14 16 26 0" fill="#a8683f"/>
+<g class="barriga"><path d="M162 152C196 160 262 186 262 246C262 292 214 308 173 318L148 318V152z" fill="#e8341c" stroke="none"/><path d="M162 152C196 160 262 186 262 246C262 292 214 308 173 318" fill="none" vector-effect="non-scaling-stroke"/><path d="M212 190q28 18 33 46" fill="none" stroke="#fff" stroke-width="7" opacity=".45"/></g>
+<path d="M118 164q-10 44 14 66l34 4" fill="none" stroke-width="28"/><path d="M118 164q-10 44 14 66l34 4" fill="none" stroke="#a8683f" stroke-width="20"/>
+<path d="M126 122h22v26q-11 10-22 0z" fill="#a8683f"/>
+<circle cx="92" cy="42" r="24" fill="#2b1a12"/><path d="M84 92Q74 30 136 26q62 2 54 62-6-28-34-32-40 6-46 52-18 6-26-16z" fill="#2b1a12"/>
+<path d="M106 76q6-28 48-26 36 4 34 38-4 42-44 42-36-2-38-54z" fill="#a8683f"/>
+<path d="M104 78q14-32 52-28-4-16-28-16-32 6-24 44z" fill="#2b1a12"/>
+<circle cx="107" cy="104" r="6" fill="#ffc21a"/>
+<g class="calma" fill="none"><path d="M136 82q6-7 12 0M166 82q6-7 12 0M148 108q10 8 20 0"/></g>
+<g class="susto"><circle cx="142" cy="82" r="9" fill="#fff" stroke-width="3"/><circle cx="172" cy="82" r="9" fill="#fff" stroke-width="3"/><circle cx="144" cy="84" r="2.500" fill="#16130f"/><circle cx="174" cy="84" r="2.500" fill="#16130f"/><path d="M132 64q8-7 16-3M166 61q9-4 16 4" fill="none"/><ellipse cx="158" cy="110" rx="7" ry="9" fill="#5b1410" stroke-width="3"/></g>
+</g></svg>`;
+function festejarBuchuda(f, pontos) {
+  limparFesta();
+  const no = el('div', { id: 'festa', className: 'buchuda', innerHTML: MOCA + '<div class="frase">Buchuda!</div><div class="vale"></div>' }), l = nomeLado(f.lado);
+  no.querySelector('.vale').textContent = `${pontos} x 0: +1 buchuda para ${['Nós', 'Eles', 'Você'].includes(l) ? l.toLowerCase() : l}`;
+  document.body.append(no);
+}
 const BOMBA = '<svg class="corpo" viewBox="0 0 180 200"><path d="M104 62q4-34 30-40" fill="none" stroke="#c9a26b" stroke-width="7" stroke-linecap="round"/><g class="faisca"><path d="m134 4 5 12 13-4-7 11 12 7-14 2 2 14-11-9-10 10 1-14-14-1 11-8-7-12 13 4z" fill="#ffc21a"/><circle cx="134" cy="22" r="6" fill="#fff"/></g><rect x="82" y="56" width="42" height="26" rx="5" fill="#3a3a40" transform="rotate(14 103 69)"/><circle cx="86" cy="130" r="62" fill="#1b1b20" stroke="#000" stroke-width="3"/><path d="M44 116q8-28 34-34" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".6"/></svg>';
 function festejar(f, quem) {
-  pararFesta();
+  limparFesta();
   const no = el('div', { id: 'festa' }), [a, b] = f.pedra, vale = `<div class="vale"></div>`;
   if (f.tipo === 'carroca') {
     no.className = 'bomba';
